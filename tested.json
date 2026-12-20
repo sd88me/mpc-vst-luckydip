@@ -25,5 +25,6 @@
   "date": "2026-11-12"
  },
   {"version": "1.0.1", "device": "Akai MPC Live III (Gen2)", "firmware": "3.10", "date": "2026-11-24",
-    "note": "Release zip installed on the unit from the draft release; loads, skin and sound checked."}
+    "note": "Release zip installed on the unit from the draft release; loads, skin and sound checked."},
+  {"version": "1.0.2", "device": "Akai MPC Live III (Gen2)", "firmware": "3.10", "date": "2026-12-20", "note": "Icon-only release (Sounds mode tile and Track Edit icon): same plugin files as 1.0.1, tested on this device on 2026-11-24."}
 ]
