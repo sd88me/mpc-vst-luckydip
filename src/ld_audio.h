@@ -36,7 +36,9 @@ struct Fmt {
 };
 
 /* RIFF/WAVE chunk walk. Understands WAVE_FORMAT_EXTENSIBLE (real sample packs use it). */
-inline bool parse_wav(const std::vector<uint8_t> &b, Fmt &f) {
+/* total: the file's size when b holds only its head (0 = b is the whole file). */
+inline bool parse_wav(const std::vector<uint8_t> &b, Fmt &f, size_t total = 0) {
+    if (!total) total = b.size();
     if (b.size() < 12 || memcmp(&b[0], "RIFF", 4) || memcmp(&b[8], "WAVE", 4)) return false;
     size_t o = 12;
     bool have_fmt = false, have_data = false;
@@ -52,7 +54,7 @@ inline bool parse_wav(const std::vector<uint8_t> &b, Fmt &f) {
             have_fmt = true;
         } else if (!memcmp(&b[o], "data", 4)) {
             f.data_off = body;
-            f.data_size = body + sz > b.size() ? b.size() - body : sz;   /* tolerate a truncated final chunk */
+            f.data_size = body + sz > total ? total - body : sz;   /* tolerate a truncated final chunk */
             have_data = true;
         }
         if (have_fmt && have_data) break;
@@ -74,7 +76,8 @@ inline double ext80(const uint8_t *p) {
     return ldexp((double)mant, exp - 16383 - 63);
 }
 
-inline bool parse_aiff(const std::vector<uint8_t> &b, Fmt &f) {
+inline bool parse_aiff(const std::vector<uint8_t> &b, Fmt &f, size_t total = 0) {
+    if (!total) total = b.size();
     if (b.size() < 12 || memcmp(&b[0], "FORM", 4) || memcmp(&b[8], "AIFF", 4)) return false;   /* not AIFC */
     size_t o = 12;
     bool have_fmt = false, have_data = false;
@@ -91,7 +94,7 @@ inline bool parse_aiff(const std::vector<uint8_t> &b, Fmt &f) {
         } else if (!memcmp(&b[o], "SSND", 4) && sz >= 8 && body + 8 <= b.size()) {
             uint32_t off = rd_be32(&b[body]);
             f.data_off = body + 8 + off;
-            f.data_size = body + sz > b.size() ? b.size() - body - 8 - off : sz - 8 - off;
+            f.data_size = body + sz > total ? total - body - 8 - off : sz - 8 - off;
             have_data = f.data_off <= b.size();
         }
         if (have_fmt && have_data) break;
@@ -144,20 +147,22 @@ inline bool sample_at(const std::vector<uint8_t> &b, const Fmt &f, uint32_t i, i
     return false;
 }
 
-inline bool parse_any(const std::vector<uint8_t> &b, Fmt &f) { return parse_wav(b, f) || parse_aiff(b, f); }
+inline bool parse_any(const std::vector<uint8_t> &b, Fmt &f, size_t total = 0) { return parse_wav(b, f, total) || parse_aiff(b, f, total); }
 
 /* Source frame count from the header alone (the XPM's SliceEnd: 0 plays silence on real hardware). 0 = unreadable. */
 inline uint32_t frame_count(const std::string &path) {
     FILE *fp = fopen(path.c_str(), "rb");
     if (!fp) return 0;
+    fseek(fp, 0, SEEK_END);
+    long size = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
     std::vector<uint8_t> b(64 * 1024);
     size_t n = fread(&b[0], 1, b.size(), fp);
     b.resize(n);
-    /* the data chunk's size field may sit past the first 64 KiB in a file with big metadata: fall back to a full read */
-    Fmt f;
-    bool ok = parse_any(b, f) && !(f.data_off + f.data_size > b.size() && n == 64 * 1024);
     fclose(fp);
-    if (!ok) {
+    /* the head is enough with the file's size, however long the audio is; a file with a chunk past the first 64 KiB is read whole */
+    Fmt f;
+    if (size <= 0 || !parse_any(b, f, (size_t)size)) {
         std::vector<uint8_t> full;
         if (!read_file(path, full) || !parse_any(full, f)) return 0;
     }

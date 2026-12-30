@@ -26,5 +26,7 @@
  },
   {"version": "1.0.1", "device": "Akai MPC Live III (Gen2)", "firmware": "3.10", "date": "2026-11-24",
     "note": "Release zip installed on the unit from the draft release; loads, skin and sound checked."},
-  {"version": "1.0.2", "device": "Akai MPC Live III (Gen2)", "firmware": "3.10", "date": "2026-12-20", "note": "Icon-only release (Sounds mode tile and Track Edit icon): same plugin files as 1.0.1, tested on this device on 2026-11-24."}
+  {"version": "1.0.2", "device": "Akai MPC Live III (Gen2)", "firmware": "3.10", "date": "2026-12-20", "note": "Icon-only release (Sounds mode tile and Track Edit icon): same plugin files as 1.0.1, tested on this device on 2026-11-24."},
+  {"version": "1.0.3", "device": "Akai MPC Live III (Gen2)", "firmware": "3.11", "date": "2026-12-30",
+    "note": "Same source as the release, installed before the version number was set: loads, generates a kit, one tap steps one pad, exported long samples have the right length. Sound not checked. The fix for samples over 64 MB is tested offline only."}
 ]

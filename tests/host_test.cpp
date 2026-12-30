@@ -63,6 +63,7 @@ int main(int argc, char** argv) { if (argc < 2) return 2; makeLib(argv[1]); retu
 
 extern "C" AEffect* VSTPluginMain(audioMasterCallback);
 extern "C" void ld_dbg_tick(AEffect*);
+extern "C" void ld_dbg_repeat_ms(AEffect*, int);
 extern "C" int ld_dbg_engine(AEffect*, const char*, char*, int);
 extern "C" void ld_dbg_engine_set(AEffect*, const char*, const char*);
 
@@ -275,6 +276,17 @@ int main(int argc, char** argv)
         set(e, "ui_open", 0); ld_dbg_tick(e);
         CHECK(disp(e, idx("list_1")).empty(), "closed: rows empty");
         set(e, "ui_open", 3); ld_dbg_tick(e);
+    }
+
+    std::printf("one tap sent twice (MPC 3.10: finger down and finger up)\n");
+    {
+        sleepMs(300); ld_dbg_repeat_ms(e, 250);
+        set(e, "follow", 0); set(e, "sel_pad", 1); ld_dbg_tick(e);
+        for (int k = 0; k < 2; k++) { set(e, "sel_next", 1); ld_dbg_tick(e); sleepMs(60); }
+        CHECK(engi(e, "sel_pad") == 2 && plainOf(e, idx("sel_next")) == 0, "two 1s 60 ms apart step once: pad %d", engi(e, "sel_pad"));
+        sleepMs(300); set(e, "sel_next", 1); ld_dbg_tick(e);
+        CHECK(engi(e, "sel_pad") == 3, "a later tap still steps: pad %d", engi(e, "sel_pad"));
+        ld_dbg_repeat_ms(e, 0);
     }
 
     std::printf("state round trip\n");

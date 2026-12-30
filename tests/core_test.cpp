@@ -100,6 +100,14 @@ int main() {
     wr(root + "/w/junk.wav", "RIFFxxxxWAVEjunk");
     CHECK(!decode(root + "/w/junk.wav", pcm), "junk file fails cleanly");
     CHECK(frame_count(root + "/Kicks/k1.wav") == 4410, "frame_count for SliceEnd");
+    wr(root + "/w/long.wav", make_wav(2, 16, 44100, 100000));
+    CHECK(frame_count(root + "/w/long.wav") == 100000, "frame_count past the first 64 KiB: %u", frame_count(root + "/w/long.wav"));
+    {   /* over MAX_FILE_BYTES: the length must still be read (sparse file, 80 MB of silence) */
+        std::string h = make_wav(2, 16, 44100, 20000000).substr(0, 44);
+        wr(root + "/w/huge.wav", h);
+        CHECK(truncate((root + "/w/huge.wav").c_str(), 44 + 80000000L) == 0, "made the huge file");
+        CHECK(frame_count(root + "/w/huge.wav") == 20000000, "frame_count over the 64 MB read limit: %u", frame_count(root + "/w/huge.wav"));
+    }
 
     /* XPM export */
     pads[0].locked = false;

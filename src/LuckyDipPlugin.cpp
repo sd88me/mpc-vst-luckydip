@@ -104,12 +104,13 @@ public:
         const size_t n = (size_t)kNumParams;
         held_ = new std::atomic<bool>[n];
         release_ = new std::atomic<bool>[n];
+        firedAt_ = new std::atomic<long long>[n];
         hostMoved_ = new std::atomic<bool>[n];
         hostAt_ = new std::atomic<long long>[n];
         told_ = new std::atomic<float>[n];
         for (size_t i = 0; i < n; ++i)
         {
-            held_[i].store(false); release_[i].store(false); hostMoved_[i].store(false);
+            held_[i].store(false); release_[i].store(false); hostMoved_[i].store(false); firedAt_[i].store(-kRepeatMs);
             hostAt_[i].store(0); told_[i].store(-1.0e9f);
         }
         lastPos_.assign(n, -1.0f);
@@ -129,6 +130,7 @@ public:
         if (inst_) eng_->destroy(inst_);
         delete[] held_;
         delete[] release_;
+        delete[] firedAt_;
         delete[] hostMoved_;
         delete[] hostAt_;
         delete[] told_;
@@ -205,6 +207,7 @@ public:
         {
             if (plain < 0.5f) { held_[index].store(false); return; }
             if (held_[index].exchange(true)) return;
+            if (repeated(index)) { release_[index].store(true); return; }
             if (s.flags & kStep) stepTarget(index);
             else engineSet(s.key, "1");
             release_[index].store(true);
@@ -365,6 +368,7 @@ private:
             if (plain < 0.5f) { held_[index].store(false); return; }
             if (held_[index].exchange(true)) return;
             release_[index].store(true);
+            if (repeated(index)) return;
             listPage_.store(std::max(0, listPage_.load() + (index == kListNext ? 1 : -1)));   // clamped when the rows are built
             listDirty_.store(true);
         }
@@ -536,6 +540,7 @@ private:
 
 public:
 #ifdef LD_TEST
+    void dbgRepeatMs(int ms) { repeatMs_ = ms; }
     void dbgTick() { tickOnce(true); }
     std::string dbgEngine(const char* key)
     {
@@ -555,6 +560,23 @@ private:
     std::atomic<bool> resync_{true}, notifyAll_{false}, selMoved_{false};
     std::atomic<bool>* held_ = nullptr;
     std::atomic<bool>* release_ = nullptr;
+    std::atomic<long long>* firedAt_ = nullptr;   // when each momentary last fired (see repeated())
+
+    // MPC 3.10 sends one tap as two 1s, finger down and finger up, up to ~140 ms apart. A second 1 inside the window does not
+    // fire again (the shared wrapper's debounce, mpc-vst-plugins docs/NOTES.md).
+    static constexpr long long kRepeatMs = 250;
+    bool repeated(int index)
+    {
+        const long long now = nowMs();
+        if (now - firedAt_[index].load() < repeatMs_) return true;
+        firedAt_[index].store(now);
+        return false;
+    }
+#ifdef LD_TEST
+    long long repeatMs_ = 0;   // the offline test presses faster than a finger; it turns the guard on where it checks it
+#else
+    long long repeatMs_ = kRepeatMs;
+#endif
     std::atomic<bool>* hostMoved_ = nullptr;   // read this one back and tell the host on the next pass
     std::atomic<long long>* hostAt_ = nullptr; // when the host last moved it (ms), per parameter
     std::atomic<float>* told_ = nullptr;       // the value the host was last told (or sent), per parameter
@@ -601,6 +623,7 @@ VstIntPtr ldDispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntPtr va
 
 #ifdef LD_TEST   // offline test hooks (tests/host_test.cpp); absent from the release build
 extern "C" MPC_EXPORT void ld_dbg_tick(AEffect* e) { static_cast<LuckyDipPlugin*>(e->object)->dbgTick(); }
+extern "C" MPC_EXPORT void ld_dbg_repeat_ms(AEffect* e, int ms) { static_cast<LuckyDipPlugin*>(e->object)->dbgRepeatMs(ms); }
 extern "C" MPC_EXPORT int ld_dbg_engine(AEffect* e, const char* key, char* out, int n)
 {
     const std::string s = static_cast<LuckyDipPlugin*>(e->object)->dbgEngine(key);
